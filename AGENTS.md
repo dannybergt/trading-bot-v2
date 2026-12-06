@@ -131,22 +131,43 @@ wurde.
   und was den Golden Path direkt trägt. Ein ruhender Strang gilt im Sinne von §2.7 als
   umgewidmet (Auslöser: „Ziel erreicht“, ersetzt das Zieldatum). *Fertig:* jeder offene Strang in `STATE.md` ist als
   „trägt Ziel“, „Pflicht“ oder „ruht“ markiert.
+- **Kleinste nutzbare Fassung zuerst ausrollen** (Issue #110): Härtung und Ausbau (zusätzlicher
+  Schutz, Audit-Ausbau, Komfort) folgen als eigene PRs nach dem ersten Deploy. Fortschritt zählt an
+  „produktiv“, nicht an „gemergt“.
 - **Merge-Schwelle:** Vor dem Merge gibt es eine Fix-Runde nur für Blocker und Befunde ab
   **MITTEL**. Zuordnung der Tor-Stufen: „ab MITTEL“ = 🔴/🟡 beim `reviewer`, KRITISCH/MAJOR beim
   `critic`, KRITISCH/HOCH/MITTEL bei `security-`, `ops-` und `migration-reviewer`; „NIEDRIG“ =
   🔵, MINOR, NIEDRIG und Hinweise. NIEDRIG geht gesammelt als `[auto:p3]` mit Auslöser („nächste
   Änderung an der Datei“; dieser Auslöser ersetzt das Zieldatum aus §2.7) nach `STATE.md` und
-  wird im nächsten PR an derselben Stelle erledigt. **Ausnahme, immer vor dem Merge:** jeder
-  Befund zu Auth/Rechten, Secrets, Datenverlust, Audit-Log oder einem falschen Grün in
-  Überwachung/Gesundheitsanzeige, gleich welcher Schwere. Fragen (❓) werden beantwortet;
-  `verifier`-Lücken folgen weiter §4 Phase 4 (behoben oder im PR als bewusst offen benannt).
-  Die Tore selbst laufen unverändert (§4, §5); die Schwelle bestimmt nur, was eine weitere Runde
-  auslöst.
-- **Delta-Tor nach einer Fix-Runde:** Das zweite Tor S prüft nur die behobenen Befunde und fährt
-  sein festes Protokoll aus §4 Phase 5 (Secret-Scan, Dependency-Audit) auf dem Fix-Diff, nicht auf
-  dem ganzen PR. *Fertig:* Der Delta-Bericht nennt je behobenem Befund „trägt“ oder „trägt nicht“
-  und das Protokoll-Ergebnis auf dem Fix-Diff. Warum: Bei nex-rbergt #114 liefen am 2026-11-11 drei
-  volle Runden an einem Tag, während der Betreiber den Chat nicht benutzen konnte.
+  wird im nächsten PR an derselben Stelle erledigt. Das gilt auch für Befunde zu Auth/Rechten,
+  Secrets, Datenverlust, Audit-Log oder einem falschen Grün in Überwachung/Gesundheitsanzeige
+  (Betreiber 2026-12-05, Issue #110, ADR-0027): Ein Befund dort, der einen konkreten, realistischen
+  Pfad zu Datenverlust oder Auth-Bypass beschreibt, ist mindestens MITTEL einzustufen; sonst gilt
+  die Stufe, die das Tor vergibt. Fragen (❓) werden beantwortet; `verifier`-Lücken folgen weiter
+  §4 Phase 4 (behoben oder im PR als bewusst offen benannt). Die Schwelle bestimmt nur, was eine
+  weitere Runde auslöst; wie oft ein Tor läuft, regelt der nächste Punkt.
+- **Tore je PR, höchstens ein Delta je Tor** (Betreiber 2026-12-05, Issue #110, ADR-0027). Warum:
+  nex-rbergt #4s brauchte 5 Fix-Runden und 9 Delta-Tore, nex-immofinanz stand nach Tagen bei 0 %
+  produktiv; die Erinnerung per Memory (20.11.) wirkte nicht.
+  - Tore laufen **einmal auf dem ganzen PR-Diff**, nicht je Slice: S (mit ops/mig nur, wenn ihre
+    Dateien im Diff sind), dann R. Slices innerhalb eines PRs bekommen keine eigenen Tore.
+  - **Eine Delta-Runde je PR:** je Tor höchstens ein Delta-Lauf, alle auf demselben Fix-Stand. Er
+    prüft nur die behobenen Befunde und fährt das feste Protokoll seines Tors (bei S: Secret-Scan,
+    Dependency-Audit, §4 Phase 5) auf dem Fix-Diff. *Fertig:* Der Delta-Bericht nennt je behobenem
+    Befund „trägt“ oder „trägt nicht“ und das Protokoll-Ergebnis auf dem Fix-Diff.
+  - Neue Befunde aus dem Delta: unter MITTEL nach `[auto:p3]`; ab MITTEL werden sie behoben und
+    im PR benannt, der Nachweis läuft über einen Test mit Negativkontrolle, **ohne zweites
+    Delta-Tor**. Ein dritter Lauf desselben Tors am selben PR nur mit Zustimmung des Betreibers
+    (Zeile `betreiber-ok:` im Tor-Prompt, unten).
+  - **Tor-Schlüssel:** Jeder Prompt an einen Tor-Agent (`reviewer`, `security-reviewer`,
+    `ops-reviewer`, `migration-reviewer`, `verifier`) trägt genau eine Zeile
+    `Tor-Schluessel: <projekt> <branch>@<basis-sha7> <tor> <voll|delta>` (`<basis-sha7>` =
+    `git merge-base origin/<default> HEAD`, `<tor>` ∈ R, S, ops, mig, V). Für einen genehmigten
+    dritten Lauf zusätzlich `betreiber-ok: <UTC> "<Kurzzitat der Betreiber-Nachricht>"` (UTC der
+    Betreiber-Nachricht, höchstens 7 Tage alt).
+    Durchgesetzt vom Hook `torbremse` (ADR-0027): Er weist einen Tor-Start ohne gültige Zeile und
+    jeden dritten Lauf desselben Tors am selben Schlüssel zurück und protokolliert jede
+    Entscheidung. Tore laufen nur über die Tor-Agents, nie über einen allgemeinen Agent.
 - **Randfälle in Bereinigungsroutinen** (Regex, Unicode, Trenner, Normalisierung) unter MITTEL
   lösen keine weitere Runde aus. Sie gehen gesammelt nach `[auto:p3]`. Ausnahme: Routinen an einer
   Vertrauensgrenze (Sanitizer vor Ausgabe oder Speicherung, Auth, Injection-Schutz). Dort gilt die
@@ -176,7 +197,8 @@ verloren, und der Betreiber hätte `/pause` selbst eingeben müssen. Das muss er
 - **Block** heißt: Merge, Release-Tag, Deploy oder ein fertiges Tor-Ergebnis (K, R, S, V, ops, mig).
 - Nach jedem Block, spätestens am Ende des Turns, setzt der **Hauptlauf** selbst einen
   Sicherungspunkt. Mehrere Blöcke in einem Turn brauchen einen.
-  1. Stand committet und auf dem eigenen Branch gepusht (§14), soweit die Push-Grenze das erlaubt.
+  1. Stand committet und auf dem Remote gesichert, als Sicherungs-Ref ohne CI-Lauf (§14
+     „CI-Minuten“); auf den PR-Branch nur, wenn ohnehin ein CI-Lauf fällig ist.
   2. Übergabe zusammenführen und schreiben: `fleet ablage lesen pause`, die eigenen Projekte
      ersetzen, fremde Einträge behalten, `seit` = jetzt in UTC (Suffix `Z` nur für echtes UTC),
      `grund` neu formulieren und mit der Session-Kurz-ID `<s8>` beginnen,
@@ -205,7 +227,7 @@ In Multi-Session-, Multi-Container- und Multi-Agent-Umgebungen gilt ohne Ausnahm
 - **Geteilter Docker-Daemon:** Container-Namen mit Projekt-Präfix (`<project>-<service>`), eigene Networks, keine globalen Volumes überschreiben. Kein `docker … prune` für irgendein Objekt (z. B. `system`, `image`, `container`, `volume`, `network`, `builder`, `buildx`); Platz schafft der wöchentliche root-Timer `platzpflege` (ADR-0019), eigene Probe-Objekte räumt der Agent nach dem nächsten Punkt ab. Warum: Ein `prune` trifft alle Sessions auf dem geteilten Daemon (Vorfall Nexura #115); der Guard sperrt es (#73).
 - **Probe-Stacks räumt der Agent selbst ab, samt Volumes:** Projektname aus `wegwerf-volumes name <basis>`, `wegwerf-volumes anmelden <p>` vor dem ersten `docker compose -p <p> up`, am Ende `wegwerf-volumes entfernen <p>` statt `down`. Fertig: `wegwerf-volumes liste` zeigt keine eigene Marke mehr. Warum: Der Guard sperrt `volume rm` und `down -v` für alle (ADR-0016); das Skript löscht nur, was die eigene Session nach der Anmeldung angelegt hat (ADR-0018). Ohne Persistenz-Probe reicht `tmpfs` statt eines benannten Volumes.
 - **Keine globalen Mutationen** ohne Freigabe: keine system-weiten Pakete, keine globale Git-Config, keine Cron-Jobs außerhalb des Projekts, keine system-weiten Python/Node-Installs.
-- **Dateisystem:** bleibe innerhalb des Projektverzeichnisses; keine Pfade unter `~/`, `/etc`, `/usr`, `/var` ohne Freigabe. Ohne Freigabe erlaubt sind außerdem der Scratchpad der Session, unter `~/.claude` das Memory- und das Plugin-Verzeichnis, `~/.local/state/agent-baseline/` (Audit von `wegwerf-volumes`, ADR-0018; Zustand des Hooks `sicherungspunkt`, ADR-0020), und der Code-Root der eigenen Repos (auf dev-claude `/claude`), dort nur für Worktrees, Tor-Ergebnisse (`<code-root>/.wt/.tore/`, §4 Phase 4) und `sync-agents`.
+- **Dateisystem:** bleibe innerhalb des Projektverzeichnisses; keine Pfade unter `~/`, `/etc`, `/usr`, `/var` ohne Freigabe. Ohne Freigabe erlaubt sind außerdem der Scratchpad der Session, unter `~/.claude` das Memory- und das Plugin-Verzeichnis, `~/.local/state/agent-baseline/` (Audit von `wegwerf-volumes`, ADR-0018; Zustand des Hooks `sicherungspunkt`, ADR-0020; Zähler und Audit des Hooks `torbremse`, ADR-0027), und der Code-Root der eigenen Repos (auf dev-claude `/claude`), dort nur für Worktrees, Tor-Ergebnisse (`<code-root>/.wt/.tore/`, §4 Phase 4) und `sync-agents`.
 - **Worktrees liegen auf der Platte und tragen eine Besitzmarke.** Warum: Das Scratchpad liegt unter `/tmp`, und `/tmp` ist auf dev-claude tmpfs — ein VM-Absturz löscht dort jeden nicht committeten Stand (2026-10-01); Commits im `.git` unter dem Code-Root überleben ihn.
   - Ort für Projekt-Repos: `<code-root>/.wt/<projekt>-<kurz>-<s8>`, `<s8>` = die ersten 8 Zeichen der Session-ID (aus dem Scratchpad-Pfad). Ort in agent-baseline: `<baseline>/.claude/worktrees/<kurz>-<s8>`, weil die Guard-Ausnahme nur im Repo gilt. Das Scratchpad bleibt für Wegwerfdateien.
   - Direkt nach `worktree add` folgt `<baseline>/bin/wt-lock <pfad> <session-id>`; der Lock-Grund nennt Session, Prozess und Boot. Fertig: `git worktree list` zeigt den Pfad als `locked`.
@@ -227,8 +249,9 @@ Vor jeder größeren Änderung (Begriffe oben) liest du, was die Aufgabe berühr
 Jede nicht-triviale Aufgabe und jede größere Änderung bekommt einen kurzen technischen Plan, zerlegt in kleine, reviewbare Slices: Ziel, betroffene Komponenten, erwartete Änderungen, Teststrategie, Security-Auswirkungen, Risiken, Rollback, Block „Alternativen & Ergänzungen" (§12) und die **Plan-Karte**.
 
 **Plan-Karte:** der Plan als Baum (Stränge, Slices, Abhängigkeiten) mit den Toren
-`⟨K R S V C⟩` je Slice — critic · reviewer · security-reviewer · verifier · CI. Format und
-Pflicht-Tabelle in der `plan`-Skill; `/status` misst später gegen dieselbe Karte.
+`⟨K R S V C⟩` — critic · reviewer · security-reviewer · verifier · CI. K gilt für den Plan; R, S
+und C gelten je PR, V je Deploy (§2.8 „Tore je PR“). Ein Slice zeigt die Tore des PRs, in dem er
+landet. Format und Pflicht-Tabelle in der `plan`-Skill; `/status` misst später gegen dieselbe Karte.
 
 **Kritik vor Umsetzung (Tor K).** Ein Plan mit ≥ 3 Slices, jede Architektur-, Auth- oder
 Migrations-Änderung und jeder Plan mit einer als FRAGIL markierten Annahme geht **vor** der
@@ -243,28 +266,31 @@ ihn nicht selbst — aus demselben Grund, aus dem der `verifier` nicht der Autor
 - Inkrementell und klein; keine unbeteiligten Dateien; toter Code wird entfernt, wenn sicher; API- und Datenmodelländerungen rückwärtskompatibel, wo möglich (§9).
 - Unabhängige Slices mit eigener `pfade`-Liste dürfen parallel an `executor`-Subagents gehen,
   jeder in einem eigenen Worktree (`isolation: worktree`). Der Hauptlauf holt den Diff
-  (`git -C <worktree> diff` plus neue Dateien), spielt ihn per `git apply` ein, entfernt
-  Worktree und Branch und schickt den Diff durch Tor R.
+  (`git -C <worktree> diff` plus neue Dateien), spielt ihn per `git apply` ein und entfernt
+  Worktree und Branch. Die Tore laufen danach einmal auf dem ganzen PR (§2.8), nicht je Slice.
 - **Laufende Arbeit sichern:** Ein Bau-Agent (Subagent, dem der Hauptlauf einen eigenen Branch
   und Worktree zugewiesen hat) committet nach jedem grünen Teilschritt **lokal** mit
-  `git -c core.fsync=committed,reference -c core.fsyncMethod=batch commit …`. Gepusht wird nach
-  §14 wie bisher, also ohne zusätzliche CI-Läufe und ohne `wip:`-Historie auf dem Remote. Warum:
+  `git -c core.fsync=committed,reference -c core.fsyncMethod=batch commit …`. Auf den Remote
+  sichert der Hauptlauf per Sicherungs-Ref (§14 „CI-Minuten“), ohne CI-Lauf und ohne `wip:`-Historie
+  auf dem PR-Branch. Warum:
   Gegen einen VM-Absturz reicht die Platte, aber nur mit fsync — ohne kann ein Commit kurz vor dem
   Absturz als leeres Objekt mit geschriebenem Ref enden und das gemeinsame `.git` beschädigen.
   `executor`, `test-engineer` und `docs-writer` committen nicht; ihren Stand sichert der Hauptlauf.
-- **Drossel: höchstens 2 Agents gleichzeitig je Session.** Es zählt jeder Subagent, also Bau-Agents,
-  `executor` und Tor-Agents. Laufen schon 2, startet der nächste erst, wenn einer fertig ist.
-  Reihenfolge der Tore nach einem Slice:
-  - Welle 1: S und ein fälliger Unterprüfer (ops, mig). Ohne Unterprüfer laufen R und S.
-  - Ein zweiter Unterprüfer startet, sobald ein Platz frei ist.
+- **Parallel ohne feste Obergrenze** (Betreiber 2026-11-30: „Drossel aufheben“; ersetzt die Grenze
+  von 2 Agents je Session). Unabhängige Arbeit, also Projekte, Slices und Tore ohne gegenseitige
+  Abhängigkeit, startet gleichzeitig. Begrenzt wird nur durch Abhängigkeiten, nicht durch eine Zahl.
+  Reihenfolge der Tore je PR (§2.8 „Tore je PR“):
+  - S und alle fälligen Unterprüfer (ops, mig) starten zusammen, wenn der PR-Diff fertig ist.
   - R startet, wenn alle Unterprüfer-Berichte vorliegen.
-  - V läuft danach und nur auf dem mergefertigen Endstand. Mergefertig heißt: R und S ohne offene
-    Fix-Runde nach §2.8. V läuft nie parallel zu R oder S.
+  - V läuft nur vor einem Deploy bzw. vor einem Merge mit Deploy-Wirkung (Phase 4), auf dem
+    mergefertigen Endstand. Mergefertig heißt: R und S ohne offene Fix-Runde nach §2.8. V läuft nie
+    parallel zu R oder S.
 
-  *Fertig:* `laeufe.aktiv` zeigt für die Session nie mehr als 2 Einträge. Der Hook
-  `sicherungspunkt.sh` meldet am Turn-Ende mehr als 2 laufende Agents. Warum: Am 2026-09-30
-  verbrauchten parallele opus-Läufe ein Wochenbudget in Stunden. Am 2026-11-11 liefen trotzdem R, S
-  und V gleichzeitig auf einem Zwischenstand, den die Fix-Runde danach wieder änderte.
+  *Fertig:* `laeufe.aktiv` enthält nie gleichzeitig einen Eintrag mit `tor: V` und einen mit
+  `tor: R` oder `tor: S` für dasselbe `projekt`. Warum: Am 2026-11-11 liefen R, S und V gleichzeitig auf einem
+  Zwischenstand, den die Fix-Runde danach wieder änderte. Die frühere Zahlgrenze (Anlass
+  2026-09-30: parallele opus-Läufe verbrauchten ein Wochenbudget in Stunden) hat der Betreiber
+  bewusst aufgehoben; das Budget trägt er, die Modellwahl je Rolle bleibt der Hebel.
 - Auf einen Subagent wird nicht mit `TaskOutput` gewartet (das liefert das Rohtranskript statt
   des Berichts); sein Bericht kommt als Nachricht, die Zwischenzeit füllt unabhängige Arbeit.
 
@@ -290,7 +316,7 @@ Ursache analysieren und nach §2.6 beheben, erneut ausführen, Ergebnis dokument
 **Den Nachweis führt der `verifier`-Subagent — verbindlich, nicht nach Ermessen** (der eine Ort dieser Pflicht; §5 und §15 verweisen hierher). Die manuelle Verifikation oben wird an ihn delegiert (oder per `/verify` gestartet), nicht nebenbei im Hauptlauf erledigt: wer gebaut hat, prüft mit der Erwartung, dass es funktioniert, und übersieht genau die Fälle, die er beim Bauen nicht bedacht hat. Der `verifier` startet den Stack, ruft Endpunkte auf, klickt Golden Path **und** Edge Case, liest die Konsole mit und misst Persistenz und Migration gegen den Zielkatalog des Projekts.
 
 - Er unterscheidet **„grün" von „nachgewiesen"** und meldet jede übersprungene Prüfung als **Lücke**: ein grüner Exit-Code sagt nur, dass ein Programm ohne Fehler endete.
-- **Zwingend** vor jedem PR, Merge und Release und immer, wenn jemand fragt, ob etwas *wirklich* funktioniert. Fertig ist er erst **ohne offene Lücke**: jede Lücke ist behoben oder im PR als bewusst offen benannt.
+- **Zwingend vor jedem Deploy** (Release, Tag, Image-Veröffentlichung, Merge mit Deploy-Wirkung nach §14) und immer, wenn jemand fragt, ob etwas *wirklich* funktioniert: einmal voll auf dem Deploy-Stand mit dem ganzen Zielkatalog, dazu höchstens ein V-Delta nur auf den gemeldeten Lücken (§2.8, Issue #110). Ein Merge ohne Deploy-Wirkung braucht kein V; der PR nennt dann „V folgt vor Deploy“. Bündelt ein Deploy mehrere PRs oder ist es ein Tag, läuft V auf dem Deploy-Stand mit dem Schlüssel-Branch `deploy-<kopf-sha7>`. Fertig ist er erst **ohne offene Lücke**: jede Lücke ist behoben oder im PR bzw. in der `FREIGABE`-Rückfrage als bewusst offen benannt.
 - Tritt ein Zielkatalog-Punkt nur unter Bedingungen ein, die kein Testlauf herstellt (Zeitablauf, zweiter Nutzer, zweiter Browser, Neustart), **stellt** die Prüfung sie her, statt sie zu unterstellen. Warum: bei nex-im (2026-08-05) machte eine abgelaufene Sitzung die Anwendung unbenutzbar, und keine Prüfung fand es, weil jede schneller war als die Sitzungsdauer.
 
 **Weitere Rollen mit derselben Trennung:** `reviewer` (Diff gegen §5/§6, Konfidenz je Befund), `security-reviewer` (Phase 5), `critic` (Phase 2), `tracer` (§2.6), `test-runner` (Failures bis zur Ursache, ohne den Test zu lockern), `planner` (Slices und Plan-Karte vor größeren Umbauten), `explorer` (Orientierung ohne Datei-Dumps). Für alle gilt: die **letzte Nachricht ist das Ergebnis** — vollständig strukturiert, nie ein „fertig" ohne Inhalt.
@@ -311,8 +337,8 @@ CI-Actions) oder KI-Funktionen berührt.** Sein festes Protokoll: Secret-Scan ü
 `cargo audit`, `govulncheck`, `trivy` — notfalls im Container, nie übersprungen),
 OWASP-Top-10-Matrix mit Urteil je Kategorie, Priorisierung nach Schwere × Ausnutzbarkeit ×
 Wirkradius, Fix mit Code-Beispiel. Ein Audit, das nicht lief, ist im PR eine Lücke, kein Freispruch.
-Nach einer Fix-Runde läuft dasselbe Protokoll als Delta-Tor auf dem Fix-Diff (§2.8); das erste Tor S
-deckt den ganzen PR ab, keines der beiden lässt einen Schritt weg.
+Tor S läuft einmal je PR auf dem ganzen PR-Diff; nach einer Fix-Runde läuft dasselbe Protokoll
+höchstens einmal als Delta-Tor auf dem Fix-Diff (§2.8); keiner der beiden Läufe lässt einen Schritt weg.
 
 Exponierte Secrets sind **unverzüglich** zu **rotieren**, auch wenn sie bei HEAD schon entfernt
 sind (die Historie reicht). Noch in derselben Session: die Abhängigen desselben Credentials
@@ -341,7 +367,7 @@ Gilt für Code-Änderungen (Code, Konfiguration, Migration, Hooks, CI). Bei rein
 - [ ] Anforderungen verstanden und umgesetzt, Architektur konsistent
 - [ ] Code kompiliert / Anwendung startet
 - [ ] Tests nach §7 und Lint grün: Unit Tests vorhanden; Integration Tests vorhanden oder begründet nicht nötig
-- [ ] Manuelle Verifikation und `verifier` ohne offene Lücke (§4 Phase 4)
+- [ ] Manuelle Verifikation; vor einem Deploy der `verifier` ohne offene Lücke, sonst im PR „V folgt vor Deploy“ (§4 Phase 4)
 - [ ] Security Review (§4 Phase 5), bei security-relevanten Diffs durch den `security-reviewer` mit Dependency-Audit
 - [ ] Plan vom `critic` freigegeben, wo Tor K galt (§4 Phase 2)
 - [ ] Keine Secrets im Repository (§6.3), keine sensiblen Daten in Logs (§6.4)
@@ -458,7 +484,7 @@ Jeder neue Service / jede Änderung an existierenden Services berücksichtigt:
 - **Metriken** für kritische Pfade (Latency, Error-Rate, Throughput) im Prometheus-Format oder vergleichbar — sobald ein Scraper sie abholt; ohne Scraper keine Metrik-Endpunkte auf Vorrat (§2.5).
 - **Trace-IDs** über Service-Grenzen weiterreichen.
 - **Den Nachweis führt der `ops-reviewer`** — Unterprüfer zu Tor R, vom Hauptlauf vor dem
-  `reviewer` gestartet (Wellen nach §4 Phase 3), sobald ein Diff `Dockerfile`, `docker-compose*.yml`, Healthchecks,
+  `reviewer` gestartet (Reihenfolge nach §4 Phase 3), sobald ein Diff `Dockerfile`, `docker-compose*.yml`, Healthchecks,
   Logging/Metriken, systemd-Units oder `OPERATIONS.md` berührt: die Punkte oben,
   Compose-Hygiene (§3 Prefix/Ports, Healthcheck, Restart, Log-Limits), **Image-Pins, Digests,
   Non-Root** (§10), Runbook. Sein Bericht geht an den `reviewer` (*Unterprüfer*-Zeile).
@@ -474,7 +500,7 @@ Jeder neue Service / jede Änderung an existierenden Services berücksichtigt:
 - **Keine destruktiven Operationen** (`DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... NOT NULL` ohne Default) im selben Deploy wie der Code, der die Spalte zuletzt nutzt; eine destruktive Änderung an bestehender Struktur braucht außerdem die Freigabe nach §13.
 - Daten in produktiven Datenbanken ändern sich nur über versionierte, reviewte Migrationen oder Skripte — niemals ad hoc.
 - **Den Nachweis führt der `migration-reviewer`** — Unterprüfer zu Tor R, vom Hauptlauf
-  vor dem `reviewer` gestartet (Wellen nach §4 Phase 3), sobald ein Diff `migrations/`, `alembic/`, Schema-
+  vor dem `reviewer` gestartet (Reihenfolge nach §4 Phase 3), sobald ein Diff `migrations/`, `alembic/`, Schema-
   Definitionen oder Daten-/Seed-Skripte berührt: die Punkte oben. Sein Bericht geht an den
   `reviewer` (*Unterprüfer*-Zeile); fällig ohne Bericht heißt dort „FEHLT", und das ist ein
   Blocker.
@@ -555,6 +581,11 @@ und `reviewer` (Tor R) melden einen fehlenden oder leeren Block als Befund.
 
 Bei unklaren Anforderungen: sichere Defaults, Annahmen dokumentieren (§2.4), nicht unnötig blockieren.
 
+**Erst lesen, dann fragen** (Issue #110): Vor jeder Rückfrage an den Betreiber durchsucht die
+Session `STATE.md` und `OPERATIONS.md` des Projekts (und die Memories) nach der Antwort; steht sie
+dort, wird sie verwendet und nicht erneut erfragt. Warum: Am 2026-12-05 wurden Hostname, DNS und
+WAF erneut erfragt, obwohl sie seit 29.11. in `STATE.md` standen.
+
 **Frag den Menschen, wenn eines davon zutrifft** (vollständige Liste; andere Abschnitte verweisen hierher):
 
 - Aktion ist nicht reversibel (Drop, Delete, Force-Push, Prod-Deploy).
@@ -589,11 +620,42 @@ also das, was wirklich zählt, liegen blieben. Verfahren: Skill `ship-pr`, Schri
 
 - **Merge ohne Rückfrage**, wenn alles zutrifft:
   - CI grün auf dem Kopf-Commit;
-  - die Tore nach §4/§2.8 ohne offene Fix-Runde, `verifier` ohne offene Lücke (bewusst offene im PR benannt), bei Doku-only-PRs (`STATE.md`, ADR, Doku) entfallen die Tore;
+  - die Tore nach §4/§2.8 (einmal je PR, höchstens ein Delta je Tor) ohne offene Fix-Runde; ein Merge ohne Deploy-Wirkung braucht kein V, der PR nennt „V folgt vor Deploy“; bei Doku-only-PRs (`STATE.md`, ADR, Doku) entfallen die Tore;
   - der Merge hat **keine Deploy-Wirkung** (unten);
   - nichts Irreversibles nach §13 (destruktive Migration, Löschen, Force-Push), kein fremdes Repo.
-  Ausnahme bei CI: Ein reiner Sync-PR (`sync-agents`, ändert nur AGENTS.md bzw. §0-Skelette) darf
-  trotz roter Checks gemergt werden, wenn derselbe Check auf `main` genauso rot ist.
+  Ausnahme bei CI: Ein reiner Sync-PR (`sync-agents`) trägt `[skip ci]` im Commit und läuft ohne CI
+  (ADR-0024). Er wird ohne Checks gemergt, wenn alle vier Bedingungen gelten:
+  0. `gh pr view <n> --json isCrossRepository,headRefName,author` zeigt `false`,
+     `chore/agents-md-sync` und das eigene Konto (Owner des Repos). Warum: Einen Fork-PR mit
+     denselben Merkmalen kann in öffentlichen Repos jeder öffnen (Tor S #3);
+  1. `gh pr diff <n> --name-status` zeigt `M` nur für `AGENTS.md` und `.gitignore` (dort nur die
+     Zeile `.claude/worktrees/` dazu), sonst nur `A` für die Skelette aus `bin/sync-agents`
+     (`ARCHITECTURE.md`, `SECURITY.md`, `TESTING.md`, `OPERATIONS.md`, `ROADMAP.md`, `STATE.md`,
+     `DECISIONS.md`, `docs/verification/zielkatalog.md`);
+  2. `AGENTS.md` am PR-Kopf ist byte-gleich zur Master-Fassung
+     (`gh api repos/<r>/contents/AGENTS.md?ref=<kopf> -H 'Accept: application/vnd.github.raw' | cmp - <baseline>/.claude/AGENTS.md`);
+  3. jeder Commit des PR trägt `Erzeugt per bin/sync-agents` oder `Nachgezogen per bin/sync-agents`.
+  Gemergt wird nur mit `gh pr merge --squash`: Der Squash-Commit übernimmt `[skip ci]` (alle eigenen
+  Repos: `squash_merge_commit_message=COMMIT_MESSAGES`), ein Merge-Commit nicht. *Fertig:*
+  `gh run list -R <r> --commit <merge-sha>` ist leer. Läuft dort doch ein Publish, war es ein
+  Deploy ohne `FREIGABE`: melden. Fehlt eine Bedingung, ist es kein reiner Sync-PR und die normalen
+  Regeln gelten. Warum: Jeder AGENTS.md-Sync startete in rund 24 Repos einen vollen Lauf, bei
+  nex-rbergt ~54 Minuten, für eine Datei, die kein Test liest; die Bedingungen verhindern, dass ein
+  fremder Commit auf dem Sync-Branch ungeprüft mitgeht (Tor R W1).
+  **Skip-Marken** (`[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]`,
+  `skip-checks: true`) stehen nur in sync-agents-Commits. Prüfen: `gh pr view <n> --json commits
+  --jq '.commits[].messageBody, .commits[].messageHeadline'`. Steht eine sonst in einem Commit des
+  PR, merged die Session mit `gh pr merge --squash --subject … --body …` ohne die Marke. Warum: Ein
+  Squash übernimmt die Marke, und auf `main` liefen dann weder CI noch `sync-agents` (Tor S #4).
+  **Ausnahme bei CI (Markdown-PR):** Ein PR, für den wegen `paths-ignore` kein Lauf startet, gilt
+  ohne Checks als grün, wenn alle drei gelten:
+  1. `gh pr view <n> --json isCrossRepository,author` zeigt `false` und das eigene Konto;
+  2. die Dateiliste aus `gh api --paginate repos/<r>/pulls/<n>/files --jq '.[] | .filename,
+     (.previous_filename // empty)'` ist nicht leer und jede Zeile endet auf `.md`
+     (Umbenennungen zählen mit altem Pfad);
+  3. `gitleaks git --log-opts=<basis>..<kopf>` lief lokal ohne Fund.
+  Warum: Der Markdown-PR lässt den PR-Secret-Scan aus, und unter `docs/` liegen in mehreren Repos
+  Skripte und Sonden, die nur eine Bindung an `.md` von der CI fernhält (Tor S #6, #8).
   Nach dem Merge ein PR-Kommentar als Audit: „Merge ohne Rückfrage nach AGENTS.md §14“ und je Tor
   das Urteil mit Commit. In der Antwort steht der Merge mit SHA.
 - **Deploy-Wirkung** hat ein Merge, wenn ein Workflow auf `push` nach `main` publiziert oder
@@ -617,6 +679,45 @@ nach den Bedingungen oben. „Eigener Branch" heißt: in dieser Session angelegt
 ausdrücklich zugewiesen (Executor-Worktree, Resume des eigenen Plans), im eigenen Repo — nie
 `main`/`master`, nie in fremden Repos (§3), nie lokale Branches des Betreibers. Ein Branch, auf
 dem eine andere Session arbeitet, ist geteilt (Force-Push-Regel unten).
+
+**CI-Minuten: sichern ohne CI, pushen gebündelt** (Betreiber 2026-11-21, ADR-0023). Warum: GitHub
+Free trägt 2000 Actions-Minuten im Monat für private Repos. In der Woche bis 2026-11-21 liefen
+rund 9400 abrechenbare Minuten, gut zwei Drittel davon durch Pushes auf PR-Branches, und das
+Budget sperrte die CI mehrfach.
+
+- **Sicherung:** Zwischenstände gehen mit `git push origin +HEAD:refs/sicherung/<s8>/<branch>` auf
+  den Remote. Refs außerhalb von `refs/heads/` und `refs/tags/` lösen keinen Workflow aus (gemessen
+  2026-11-21 an Nexainer und agent-baseline). Das `+` ist hier Pflicht und erlaubt: Der Namensraum
+  `refs/sicherung/<eigene s8>/` gehört nur der eigenen Session, und ohne `+` scheitert die Sicherung
+  nach jedem Rebase oder Squash (Tor R, nachgestellt). Die Force-Regel unten gilt für Branches.
+- **Holen und aufräumen:** Holen nur mit `git fetch --prune origin '+refs/sicherung/*:refs/sicherung/*'`;
+  Ref-Namen sind Daten (§6.5), die Prüfung und die drei Fälle stehen in der Skill `weiter`
+  Schritt 3. Nach dem Merge **oder** Verwerfen eines Branches löscht die Session alle
+  `refs/sicherung/*/<branch>` dieses Branches, auch die abgestürzter Vorgänger
+  (`git push origin :<ref>`, Skill `session-end` Schritt 5).
+  *Fertig:* `git ls-remote origin 'refs/sicherung/*'` zeigt keinen Ref auf einen gemergten oder
+  verworfenen Branch der Session.
+- **Secret-Scan:** Sicherungs-Refs gehören zur Historie. Tor S holt sie vor dem Historienscan, und
+  ein Secret darin wird rotiert wie jedes andere in der Historie (§4 Phase 5). Warum: Die Refs
+  stehen nicht in der GitHub-Oberfläche, ein normaler `fetch` holt sie nicht, und ein dort
+  liegender Zwischenstand überlebt einen Rebase des PR-Branches (Tor S #1).
+- **PR-Branch pushen** nur, wenn ein CI-Lauf fällig ist: PR öffnen, Fix-Runde gebündelt fertig,
+  Stand für Tor V oder Merge, Sessionende (`pause`, `session-end`). Nicht nach jedem Teilschritt.
+- **Workflows:** Jeder Workflow mit `pull_request`-Trigger trägt `concurrency` mit
+  `cancel-in-progress` für PRs. Teure Jobs (macOS zählt 10×, Windows 2×, Mutanten,
+  Integrations-Stacks) laufen auf PRs nur bei berührten Pfaden, sonst auf `main`, zeitgesteuert oder
+  von Hand. Mutanten- und Integrations-Jobs laufen nicht auf Dependabot-PRs. Als Dependabot-PR gilt
+  nur, wenn `github.event.pull_request.user.login` und `github.event.sender.login` beide
+  `dependabot[bot]` sind; pusht ein Mensch auf den Branch, läuft alles (Tor S nex-rbergt #2).
+  Ausnahme: Ein Integrationstest, der genau den Pin prüft, den der PR ändert (z. B. das DB-Image
+  in `docker-compose*.yml`), läuft auch dort, und zwar nur dieser Test (nex-rbergt Ausgang `pg`,
+  Tor R W1). Ein Workflow mit diesen Bedingungen braucht einen `schedule`, der die Jobs wöchentlich
+  auf `main` fährt.
+- **Doku-PRs:** Jeder `pull_request`-Workflow trägt `paths-ignore: ["**/*.md"]`, nie `docs/**`
+  (dort liegen Skripte und Sonden). Liest ein Test Markdown (Agenten-Dokumente, OPERATIONS.md,
+  Zielkatalog), wird nur der nicht gelesene Teil ausgenommen, z. B. `docs/**/*.md`.
+- **Umstellung:** Ein Projekt stellt seine Workflows auf die Punkte „Workflows“ und „Doku-PRs“ bei der
+  nächsten Änderung an `.github/workflows/` um.
 
 **Merge ist Deploy, wo ein Node ausrollt:** In Projekten, die ein Node per git-sync ausrollt
 (Nexainer-Status `active`), rollt ein Merge, der Deploy-Trigger-Dateien ändert
@@ -664,7 +765,8 @@ Kurze Beschreibung der Änderung.
 - Welche Tests wurden ergänzt?
 - Welche Tests wurden ausgeführt? Ergebnis?
 - Wie wurde manuell verifiziert (Browser-Klicks, curl-Requests)? Wenn nicht möglich: Begründung.
-- **`verifier` gelaufen?** Ergebnis und **jede gemeldete Lücke** — behoben oder bewusst offen, mit Begründung (§4 Phase 4).
+- **`verifier` gelaufen?** Bei Deploy-Wirkung: Ergebnis und **jede gemeldete Lücke** — behoben oder bewusst offen, mit Begründung (§4 Phase 4). Ohne Deploy-Wirkung: „V folgt vor Deploy“.
+- **Tor-Läufe:** je Tor Anzahl (voll/Delta) mit Tor-Datei; ein dritter Lauf nur mit `betreiber-ok` (§2.8).
 
 ### Security Review
 - Welche Security-Aspekte wurden geprüft?
@@ -724,9 +826,10 @@ Index der harten Leitplanken, je Zeile das Zielverhalten; Regel und Warum stehen
 
 - Secrets nur in Env/Secret-Manager (§6.3).
 - Roter Test → Code-Fix; Tests bleiben (§2.6).
-- Sicherheitsprüfungen laufen vollständig, nach einer Fix-Runde als Delta auf dem Fix-Diff (§4 Phase 5, §2.8).
+- Sicherheitsprüfungen laufen vollständig, einmal je PR, nach einer Fix-Runde höchstens einmal als Delta auf dem Fix-Diff (§4 Phase 5, §2.8).
+- Tore je PR, je Tor höchstens ein Delta, jeder Tor-Prompt mit `Tor-Schluessel`-Zeile; ein dritter Lauf nur mit `betreiber-ok` (§2.8, Hook `torbremse`).
 - Produktiv-Deploy nur mit expliziter Freigabe (`FREIGABE`, §14; nicht reversibel, §13); Merge von Deploy-Trigger-Dateien in `active`-Projekten ist Deploy (§14).
-- Commit und Push auf den eigenen Branch frei; Merge ohne Deploy-Wirkung frei bei grünen Toren; Deploy, Registry-Push und Release-Tag nur auf gebündelte `FREIGABE` (§14).
+- Commit und Push auf den eigenen Branch frei (Zeitpunkt: §14 „CI-Minuten“); Merge ohne Deploy-Wirkung frei bei grünen Toren; Deploy, Registry-Push und Release-Tag nur auf gebündelte `FREIGABE` (§14).
 - Destruktive DB-Änderung nur mit Freigabe (§9, §13).
 - Produktive Daten nur per versionierter Migration oder Skript (§9).
 - Personenbezogene Daten nur, wenn nötig (§6).
@@ -738,11 +841,12 @@ Index der harten Leitplanken, je Zeile das Zielverhalten; Regel und Warum stehen
 - Fremde Repos nicht anfassen (§3).
 - Globale System-Mutationen nur mit Freigabe (§3).
 - Hooks laufen, `--no-verify` nur mit Freigabe (§14).
-- Force-Push nur `--force-with-lease` auf eigenen Branches (§14).
+- Force-Push nur `--force-with-lease` auf eigenen Branches (§14); `+` nur auf eigene Sicherungs-Refs (§14 „CI-Minuten“).
 - Stagen nach `git status`, nie blind `git add -A` (§14).
 - Gepushte Commits ohne `--amend` (§14).
 - Nach jedem Block selbst einen Sicherungspunkt setzen, nie auf `/pause` warten (§2.9).
-- Höchstens 2 Agents gleichzeitig je Session, `verifier` nur auf dem mergefertigen Endstand (§4 Phase 3).
+- Zwischenstände per `refs/sicherung/<s8>/…` ohne CI sichern, den PR-Branch nur gebündelt pushen (§14).
+- Unabhängige Arbeit parallel, `verifier` nur vor einem Deploy auf dem mergefertigen Endstand, nie neben R oder S (§4 Phase 3, Phase 4).
 
 ---
 
@@ -754,7 +858,7 @@ Am Ende jeder substantiellen Aufgabe (Begriffe oben) liefere diese Punkte; ein P
 2. Welche Dateien wurden geändert?
 3. Welche Tests wurden erstellt?
 4. Welche Tests wurden ausgeführt? Ergebnis?
-5. Wie wurde manuell verifiziert? Was hat der `verifier` gemeldet — und was davon ist noch offen?
+5. Wie wurde manuell verifiziert? Was hat der `verifier` vor dem Deploy gemeldet — und was davon ist noch offen (ohne Deploy: „V folgt vor Deploy“)?
 6. Welche Security-Aspekte wurden geprüft?
 7. Welche Dokumentation wurde aktualisiert?
 8. Wurde `STATE.md` aktualisiert? Wurde ADR geschrieben?
